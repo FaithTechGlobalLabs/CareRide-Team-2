@@ -15,6 +15,113 @@ Other 4D cycle badges
 The repository contains an Express API in `backend/`, a React/Vite frontend in
 `react-web-careride/`, and shared API contracts in `packages/api-contracts/`.
 
+## Table of Contents
+
+- [Repository structure](#repository-structure)
+- [Turborepo and npm workspaces](#turborepo-and-npm-workspaces)
+- [Requirements](#-requirements)
+- [Getting Started](#-getting-started)
+  - [1. Install the workspace dependencies](#1-install-the-workspace-dependencies)
+  - [2. Start local PostgreSQL with PostGIS](#2-start-local-postgresql-with-postgis)
+    - [Option: Docker image](#option-docker-image)
+    - [Option: Local PostgreSQL installation](#option-local-postgresql-installation)
+  - [3. Configure the backend in the root `.env`](#3-configure-the-backend-in-the-root-env)
+  - [4. Connect the frontend to the local API](#4-connect-the-frontend-to-the-local-api)
+  - [5. Initialize the database and demo accounts](#5-initialize-the-database-and-demo-accounts)
+  - [6. Run the development servers](#6-run-the-development-servers)
+  - [Development checks](#development-checks)
+  - [Code of Conduct](#code-of-conduct)
+- [License](#-license)
+
+## Repository structure
+
+The main folders and shared glossary are:
+
+```text
+CareRide-Team-2/
+├── .github/              # GitHub Actions workflows, including frontend deployment
+├── .husky/               # Local Git hook infrastructure
+├── .lavish/              # HTML planning artifacts and visual explainers
+├── .scratch/             # Local specs, PRDs, tickets, and working plans
+├── backend/              # Express API, database schema, and backend tests
+├── docs/                 # Requirements, API, database, and deployment documentation
+│   ├── adr/              # Architecture Decision Records
+│   ├── agents/           # Repository conventions for coding agents and skills
+│   └── dbAudit/          # Database audit and migration handoff notes
+├── GLOSSARY.md           # Shared domain vocabulary for humans and agents
+├── packages/             # Shared npm workspace packages
+│   └── api-contracts/    # Shared request and response contracts
+├── react-web-careride/   # React/Vite frontend and frontend tests
+└── scripts/              # Repository utilities, including backend deployment packaging
+```
+
+[`GLOSSARY.md`](GLOSSARY.md), created by Matt Pocock's `grill-with-docs` skill,
+builds a shared domain vocabulary for humans and agents to name concepts
+unambiguously, which saves time and tokens for agents. Use its terms consistently in code, documentation, and discussions.
+Whenever an agent adds a new name, human reviewers should always ask: **Is this
+name clear and unambiguous?** Clarify or rename ambiguous terms before adopting
+them into the shared vocabulary.
+
+[`docs/adr/`](docs/adr/) holds **Architecture Decision Records (ADRs)**: the
+context, decisions, and tradeoffs behind the architecture. Start with
+[ADR 0001](docs/adr/0001-clean-architecture-aggregates-and-transactions.md) for the
+backend's layering and responsibilities per layer, aggregates, and transaction rules.
+
+[`docs/agents/`](docs/agents/) supplies repository conventions for reusable coding
+agent workflows, such as those in [Matt Pocock's agent skills](https://github.com/mattpocock/skills).
+[`AGENTS.md`](AGENTS.md) tells agents when to read these files:
+
+- [`issue-tracker.md`](docs/agents/issue-tracker.md) maps specs, PRDs, and tickets
+  to local Markdown files under `.scratch/`.
+- [`triage-labels.md`](docs/agents/triage-labels.md) defines the local ticket
+  statuses used when a skill refers to a triage role.
+- [`domain.md`](docs/agents/domain.md) explains how to use the shared glossary
+  and ADRs when exploring or changing the codebase.
+
+These are the repo-specific instructions that skills use. Reusable skill
+definitions live in `SKILL.md` files, such as those under `.agents/skills/`.
+
+## Turborepo and npm workspaces
+
+CareRide is a **Turborepo monorepo built on npm workspaces**. The root
+[`package.json`](package.json) declares `backend`, `react-web-careride`, and
+`packages/*` as workspaces. npm installs their dependencies from the root lockfile
+and links local packages, allowing both apps to depend on `@careride/api-contracts`.
+See Turborepo's [workspace setup guide](https://turborepo.dev/docs/crafting-your-repository/structuring-a-repository)
+for the directory layout, workspace declarations, and package configuration.
+
+**npm manages dependencies; Turbo runs tasks.** Add new dependencies to the
+workspace that uses them, running commands from the repository root. For example,
+replace `PACKAGE_NAME` in these command templates with the desired package:
+
+```sh
+npm install PACKAGE_NAME --workspace=backend
+npm install --save-dev PACKAGE_NAME --workspace=react-web-careride
+```
+
+Commit the affected `package.json` and root `package-lock.json` together. See
+[managing dependencies](https://turborepo.dev/docs/crafting-your-repository/managing-dependencies)
+for guidance on installing dependencies in the right workspace.
+
+Turbo finds the scripts in each workspace's `package.json` and runs the tasks
+configured in [`turbo.json`](turbo.json), respecting task dependencies and caching
+where enabled. For example:
+
+```sh
+# Run the dev scripts across the apps
+npx --no-install turbo run dev
+
+# Run just the backend's test task
+npx --no-install turbo run test --filter=backend
+```
+
+Filters use package names, such as `backend`, `react-web-careride`, or
+`@careride/api-contracts`. Root scripts can delegate to Turbo too: `npm test`
+runs `turbo run test`. For scripts without a Turbo task, invoke npm directly;
+for example, `npm run db:setup --workspace=backend`. See
+[running tasks](https://turborepo.dev/docs/crafting-your-repository/running-tasks)
+for task selection, filters, and script execution.
+
 ## 📋 Requirements
 
 - Node.js **26.1.0** and npm **11.13.0** (the versions used in CI).
@@ -40,6 +147,7 @@ This installs the locked dependencies for all workspaces.
 ### 2. Start local PostgreSQL with PostGIS
 
 #### Option: Docker image
+
 The schema requires both the `postgis` and `pgcrypto` extensions. A plain
 PostgreSQL image without PostGIS is not sufficient. This uses the same image as
 the database integration tests:
@@ -66,7 +174,8 @@ Check readiness before initializing the schema; repeat until it reports
 docker exec careride-postgres pg_isready -U careride -d careride
 ```
 
-#### Option:Local Postgres installation
+#### Option: Local PostgreSQL installation
+
 If PostgreSQL is already installed locally, create a `careride` database and user
 instead, and make sure that user can create the `postgis` and `pgcrypto`
 extensions. Use its connection details in the next step.

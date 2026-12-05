@@ -58,7 +58,7 @@ the fields that hold it. This makes responsibilities and wiring readable at the
 call site without opening the collaborator's implementation.
 
 - **Exported classes and collaborator interfaces include their role.** Use
-  suffixes such as `Controller`, `Service`, `Repository`, `Query` / `Queries`,
+  suffixes such as `Controller`, `UseCase`, `Service`, `Repository`, `Query` / `Queries`,
   `Transport`, `Client`, and `Container` as appropriate. For example, use
   `OpenRideNoticesRepository` and its application-owned port
   `IOpenRideNoticesRepository`. Follow the existing `I` prefix convention for
@@ -87,6 +87,57 @@ and
 [BookingNotificationService](../../backend/src/application/services/notifications/bookingNotificationService.ts).
 Apply the conventions within the files being changed for a task; older code can
 adopt them incrementally without expanding the task into a repository-wide rename.
+
+### Direction: individual ride use-case classes
+
+As ride endpoints migrate, put application coordination for each distinct ride
+command in an individual use-case class rather than adding every operation to
+`RideRequestsService`. Name these classes with a verb and subject followed by
+`UseCase`, for example `AcceptRideUseCase`, `CancelRideUseCase`,
+`WithdrawFromRideUseCase`, `PickUpClientUseCase`, and `CreateBookingUseCase`.
+Expose one public operation, `execute(input)`, and keep its input/result contracts
+beside the use case. Where a collaborator interface is needed, follow the existing
+`I` prefix convention, for example `IAcceptRideUseCase`; injected fields use names
+such as `acceptRideUseCase`.
+
+Choose one class per application operation, not mechanically per HTTP endpoint.
+Legacy and V2 routes can call the same use case, and one booking use case can
+coordinate creation of both round-trip legs. Read operations can use cohesive
+query modules behind application-owned ports, as described in section 3. A read
+use case can own authorization and coordination while sharing query adapters with
+other use cases; grouping retrieval does not require grouping application
+operations in one class. Preserve existing effects, including timeout writes
+currently performed by some GET handlers, through explicit application
+coordination during migration.
+
+Each use case receives only the collaborators its workflow needs through
+constructor injection. Acceptance needs eligibility facts and an acceptance
+policy; cancellation does not. Booking creation needs client/location lookups
+that pickup does not. The composition root can inject the same repository and
+query instances into several use cases. Splitting use cases does not require
+splitting aggregate ownership or creating a repository per use case. Commands
+returning enriched ride details can share `IRideQueries.getDetails` after their
+writes, preserving the existing transaction and response semantics.
+
+Shared invariants remain in aggregates and policies; SQL and concurrency
+mechanisms remain in infrastructure. Share coherent application behavior through
+focused collaborators where needed. Each command use case keeps its transaction
+lifetime and sequencing explicit; avoid a generic status-change workflow with
+action flags that hides differences between commands. Reserve `Service` for
+collaborators whose role is shared application behavior, such as
+`BookingNotificationService` and `PushDeliveryService`.
+
+The tradeoff is more files, names, and composition-root wiring in exchange for
+focused dependencies, test setup, and workflow changes. A shared application
+service can be cohesive when its operations share coordination and collaborators;
+the ride workflows differ enough to favor individual use cases. Class length is
+a supporting signal, not a fixed method or line-count threshold.
+
+This is the migration direction, not a description of completed work. The current
+V2 acceptance implementation remains `RideRequestsService.acceptRide`; move that
+coordination into `AcceptRideUseCase` as part of the migration rather than growing
+the existing service into the entry point for all ride operations. This decision
+does not require a repository-wide rename of existing services.
 
 ### Deliberate exception: Kysely transaction coordination
 
@@ -167,6 +218,49 @@ Read queries can join several owners and return a purpose-specific read model.
 A join does not make the joined objects aggregate children, and reading an entity
 does not require creating its repository. This separation is supported by
 [Microsoft's query guidance](https://learn.microsoft.com/en-us/dotnet/architecture/microservices/microservice-ddd-cqrs-patterns/cqrs-microservice-reads).
+
+### Direction: a shared ride-query module
+
+As ride reads migrate, extend the application-owned
+[IRideQueries](../../backend/src/application/ports/rideQueries.ts) port and its
+infrastructure
+[RideQueries](../../backend/src/infrastructure/persistence/queries/rideQueries.ts)
+adapter to retrieve ride details, organization staff lists, assigned-driver lists,
+and available rides. Use explicit methods for these information needs, such as
+`getDetails`, `listForOrganization`, `listForDriver`, and
+`listAvailableForDriver`. The composition root can inject the same adapter instance
+into individual read use cases and commands that fetch details after a write.
+Only `getDetails` and notification-context retrieval exist on this port today;
+the list methods describe the migration direction.
+
+The application port owns the query inputs and read-model contracts; infrastructure
+owns SQL, joins, filtering, and row mapping. Read use cases own actor authorization
+and coordination, supplying authorized organization/driver scopes that the adapter
+enforces in its queries. Presentation validates HTTP inputs and maps application
+results into responses. Purpose-specific list summaries and detailed read models
+can differ; sharing the module does not require one universal response shape or
+loading aggregates for reads.
+
+We choose this grouping because these reads share ride/client/driver/vehicle
+retrieval and mapping knowledge, with different scopes and filters. The legacy
+`rideListSql`, `shapeRide`, and `presentRide` helpers already express that overlap.
+Keeping it together localizes schema and join changes, keeps shared status and
+value mapping consistent, and lets use cases request information without knowing
+the database structure. Infrastructure can retrieve the needed information with
+joins across aggregate owners. This is cohesion in retrieval and representation;
+a shared ride-related name alone does not justify grouping unrelated queries.
+
+The tradeoff is that the shared adapter can accumulate specialized queries. Split
+a cohesive subset when its dependencies, read models, or behavior evolve
+independently, rather than imposing a method-count threshold. Available rides is
+a likely candidate if it needs a separate search/geospatial adapter or substantial
+independent ranking, pagination, or performance logic. Specialized SQL predicates
+alone do not require another class. Preserve authoritative eligibility rechecks
+inside acceptance; an available-rides result does not guarantee that a later claim
+will succeed. Existing timeout writes performed by GET handlers remain explicit
+application coordination, rather than hidden side effects of read-query methods.
+
+### Worked example: ride acceptance collaborators
 
 For ride acceptance, the four responsibilities are:
 

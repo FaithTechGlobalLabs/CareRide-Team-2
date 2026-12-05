@@ -11,59 +11,93 @@
 import type {
   AcceptRideErrorResponse,
   AcceptRideResponse,
+  ListRidesResponse,
+  ListRidesErrorResponse,
 } from "@careride/api-contracts/rides/ride-responses";
 
 import {
   acceptRideParamsSchema,
   acceptRideRequestSchema,
+  listRidesQuerySchema,
 } from "@careride/api-contracts/rides/ride-requests";
 
-import type { ITokenVerifier } from "../../application/ports/tokenVerifier.js";
+import type { AuthenticatedActor } from "../../application/ports/tokenVerifier.js";
 import type { IRideRequestsService } from "../../application/services/rideRequests/rideRequestsService.js";
+import type { IListOrganizationRidesUseCase } from "../../application/useCases/rides/listOrganizationRidesUseCase.js";
 
 import { toRideResponse } from "../mappers/rideResponseMapper.js";
 
 export interface AcceptRideHttpRequest {
-  authorization?: string | undefined;
+  actor: AuthenticatedActor;
   params: unknown;
   body?: unknown;
 }
 
 export type AcceptRideHttpResponse =
   | { status: 200; body: AcceptRideResponse }
-  | { status: 401 | 403 | 404 | 409 | 500; body: AcceptRideErrorResponse };
+  | { status: 403 | 404 | 409 | 500; body: AcceptRideErrorResponse };
+
+export interface ListRidesHttpRequest {
+  actor: AuthenticatedActor;
+  query: unknown;
+}
+export type ListRidesHttpResponse =
+  | { status: 200; body: ListRidesResponse }
+  | { status: 403 | 500; body: ListRidesErrorResponse };
 
 export class RidesController {
   constructor(
     private readonly rideRequestsService: IRideRequestsService,
-    private readonly tokenVerifier: ITokenVerifier
+    private readonly listOrganizationRidesUseCase: IListOrganizationRidesUseCase
   ) {}
+
+  async listRides(
+    request: ListRidesHttpRequest
+  ): Promise<ListRidesHttpResponse> {
+    try {
+      const query = listRidesQuerySchema.parse(request.query);
+      const result = await this.listOrganizationRidesUseCase.execute({
+        actor: request.actor,
+        status: query.status,
+        searchText: query.q,
+      });
+      if (result.kind === "forbidden")
+        return {
+          status: 403,
+          body: { message: "This account cannot open that page." },
+        };
+      if (result.expiryFailed)
+        console.error("Ride expiry failed; returning stored ride statuses.");
+      if (result.kind === "failed") {
+        console.error("List rides failed");
+        return {
+          status: 500,
+          body: { message: "Something went wrong. Please try again." },
+        };
+      }
+      return { status: 200, body: { rides: result.rides.map(toRideResponse) } };
+    } catch (error) {
+      console.error("List rides failed", {
+        name: error instanceof Error ? error.name : "Error",
+      });
+      return {
+        status: 500,
+        body: { message: "Something went wrong. Please try again." },
+      };
+    }
+  }
 
   // Every member of the service's result union returns in the exhaustive switch.
   // oxlint-disable-next-line typescript/consistent-return
   async acceptRide(
     request: AcceptRideHttpRequest
   ): Promise<AcceptRideHttpResponse> {
-    const authorization = request.authorization ?? "";
-    const token = authorization.startsWith("Bearer ")
-      ? authorization.slice(7)
-      : "";
-    if (!token) return { status: 401, body: { message: "Login required." } };
-
     try {
-      const actor = await this.tokenVerifier.verify(token);
-      if (!actor) return { status: 401, body: { message: "Login expired." } };
-      if (actor.kind !== "driver") {
-        return {
-          status: 403,
-          body: { message: "This account cannot open that page." },
-        };
-      }
       const params = acceptRideParamsSchema.parse(request.params);
       acceptRideRequestSchema.parse(request.body); // Optional body is deliberately ignored.
       const result = await this.rideRequestsService.acceptRide({
         rideId: params.id,
-        actor,
+        actor: request.actor,
       });
       switch (result.kind) {
         case "accepted":

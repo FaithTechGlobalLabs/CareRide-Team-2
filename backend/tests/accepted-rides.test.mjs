@@ -1,4 +1,3 @@
-import express from "express";
 import jwt from "jsonwebtoken";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -7,15 +6,22 @@ const testSecret = "accepted-rides-test-only";
 process.env.JWT_SECRET = testSecret;
 const { pool } = await import("../src/db/db.ts");
 const { registerApi } = await import("../src/api/routes.ts");
+const { createHttpApp } = await import("../src/create-http-app.ts");
+const { Container } = await import("../src/infrastructure/container.ts");
+const organizationId = "00000000-0000-4000-8000-000000000001";
+
+// TODO: Transition to using vitest and a Postgres test container for more realistic testing of the database layer, including transactions and row-level locks. This will allow us to test the actual SQL queries and their effects on the database state, rather than mocking the database interactions.
 
 void test("SQL acceptance remains visible after reload to its driver and staff, and can be picked up", async () => {
   const ride = {
     id: "ride",
-    organization_id: "org",
+    organization_id: organizationId,
     requested_by_staff_id: "staff",
     status: "requested",
     driver_id: null,
     approved_at: null,
+    created_at: new Date(),
+    updated_at: new Date(),
     requested_pickup_at: new Date(Date.now() + 86400000),
     first_name: "Test",
     last_name: "Rider",
@@ -31,7 +37,14 @@ void test("SQL acceptance remains visible after reload to its driver and staff, 
   // oxlint-disable-next-line typescript/unbound-method
   const originalConnect = pool.connect;
   const query = async (sql, values = []) => {
-    if (["BEGIN", "COMMIT", "ROLLBACK"].includes(sql)) return { rows: [] };
+    sql = sql
+      .replaceAll('"', "")
+      .replaceAll("ride_requests as r", "ride_requests r");
+    if (sql.startsWith("select now()"))
+      return { rows: [{ cutoff: new Date() }] };
+    if (sql.includes("for update")) return { rows: [] };
+    if (["BEGIN", "COMMIT", "ROLLBACK"].includes(sql.toUpperCase()))
+      return { rows: [] };
     if (sql.includes("FOR UPDATE")) return { rows: [{ ...ride }] };
     if (sql.includes("SET status = 'approved'")) {
       assert.equal(values[0], ride.id);
@@ -49,17 +62,22 @@ void test("SQL acceptance remains visible after reload to its driver and staff, 
     }
     if (sql.includes("UPDATE ride_requests") || sql.includes("INSERT INTO"))
       return { rows: [] };
-    if (sql.includes("FROM ride_requests r")) {
+    if (/from ride_requests r/i.test(sql)) {
       if (sql.includes("WHERE r.driver_id = $1"))
         return { rows: ride.driver_id === values[0] ? [{ ...ride }] : [] };
-      if (sql.includes("WHERE r.organization_id = $1"))
+      const organizationParameter = /where r.organization_id = \$(\d+)/i.exec(
+        sql
+      );
+      if (organizationParameter) {
+        const index = Number(organizationParameter[1]) - 1;
         return {
           rows:
-            ride.organization_id === values[0] &&
-            (!values[1] || ride.status === values[1])
+            ride.organization_id === values[index] &&
+            (!values[index + 1] || ride.status === values[index + 1])
               ? [{ ...ride }]
               : [],
         };
+      }
       if (sql.includes("r.status = 'requested'"))
         return { rows: ride.status === "requested" ? [{ ...ride }] : [] };
       if (sql.includes("WHERE r.id = $1"))
@@ -71,8 +89,7 @@ void test("SQL acceptance remains visible after reload to its driver and staff, 
   pool.connect = async () => ({ query, release() {} });
   let server;
   try {
-    const app = express();
-    app.use(express.json());
+    const app = createHttpApp(new Container());
     registerApi(app);
     app.use((error, req, res, _next) =>
       res.status(500).json({ message: String(error) })
@@ -82,7 +99,7 @@ void test("SQL acceptance remains visible after reload to its driver and staff, 
     });
     async function call(path, method = "GET", kind = "driver", id = kind) {
       const token = jwt.sign(
-        { sub: id, kind, role: kind, organizationId: "org" },
+        { sub: id, kind, role: kind, organizationId },
         testSecret
       );
       const response = await fetch(

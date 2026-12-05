@@ -57,9 +57,16 @@ export interface RideNotificationContext {
 }
 
 export interface IRideQueries {
+  listForOrganization(input: OrganizationRideFilters): Promise<RideDetails[]>;
   getDetails(rideId: string): Promise<RideDetails | null>;
   getNotificationContext(
     rideId: string,
     transaction?: DatabaseTransaction
   ): Promise<RideNotificationContext | null>;
+}
+
+export interface OrganizationRideFilters {
+  organizationId: string;
+  status: string;
+  searchText: string;
 }

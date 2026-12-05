@@ -526,7 +526,7 @@ export async function demoRequest(
     if (path === "/organizations") return data.organizations;
     if (path === "/clients") return data.clients;
     if (path === "/destinations") return data.destinations;
-    if (path === "/rides")
+    if (path === "/rides" || path === "/v2/rides")
       return data.rides.map((ride) => presentDemoRide(ride, data, false));
     if (path === "/drivers/me/rides")
       return data.rides

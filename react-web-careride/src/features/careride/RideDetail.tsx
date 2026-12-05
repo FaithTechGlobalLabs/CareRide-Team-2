@@ -478,10 +478,11 @@ function mapLinks(ride: {
   destination_address: string;
 }) {
   const point = (kind: "pickup" | "destination") => {
+    const address = ride[`${kind}_address`].trim();
     const lat = ride[`${kind}_lat`];
     const lng = ride[`${kind}_lng`];
     return encodeURIComponent(
-      lat != null && lng != null ? `${lat},${lng}` : ride[`${kind}_address`]
+      address || (lat != null && lng != null ? `${lat},${lng}` : "")
     );
   };
   return {

@@ -9,4 +9,5 @@ import type { DatabaseSchema } from "../../infrastructure/persistence/databaseCl
 export type DatabaseTransaction = Transaction<DatabaseSchema>;
 
 /** The use case needs transaction coordination, not access to query builders. */
+// TODO: Rename to TransactionalDatabaseClient
 export type TransactionalDatabase = Pick<Kysely<DatabaseSchema>, "transaction">;

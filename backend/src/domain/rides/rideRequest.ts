@@ -96,6 +96,19 @@ export class RideRequest {
     return this.currentDispatch;
   }
 
+  /** A declined timeout is a normal no-op, including inconsistent assignment state. */
+  expireIfDueAndUnclaimed(now: Date): boolean {
+    if (
+      this.currentStatus !== "requested" ||
+      this.assignedDriverId !== null ||
+      this.currentDispatch !== null ||
+      !(this.pickupMilliseconds <= now.getTime())
+    )
+      return false;
+    this.currentStatus = "timed_out";
+    return true;
+  }
+
   prepareAcceptance(now: Date): AcceptanceReadiness {
     if (
       this.currentStatus !== "requested" ||
@@ -104,10 +117,7 @@ export class RideRequest {
     ) {
       return "alreadyAssigned";
     }
-    if (this.pickupMilliseconds <= now.getTime()) {
-      this.currentStatus = "timed_out";
-      return "timedOut";
-    }
+    if (this.expireIfDueAndUnclaimed(now)) return "timedOut";
     return "ready";
   }
 

@@ -46,8 +46,11 @@ export class RideRequestsService implements IRideRequestsService {
 
     let outcome: Exclude<AcceptRideResult["kind"], "forbidden">;
     try {
-      // Keep the transaction open from the locking read through all writes.
-      // Passing Kysely transactions explicitly is a documented architecture exception.
+      // Application coordination holds the ride lock while saving its driver assignment,
+      // the driver's acceptance record and the staff notification.
+      // Explicit Kysely wrapping makes this lifetime visible here. Replacing Kysely
+      // changes the wrapper, transaction-aware ports and adapters; most use-case logic remains.
+      // See [ADR 0001: Deliberate exception: Kysely transaction coordination](../../../../../docs/adr/0001-clean-architecture-aggregates-and-transactions.md#deliberate-exception-kysely-transaction-coordination).
       outcome = await this.database
         .transaction()
         .execute(async (transaction) => {

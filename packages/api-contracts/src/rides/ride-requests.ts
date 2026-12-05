@@ -1,5 +1,21 @@
 import { z } from "zod";
 
+function legacyQueryText(value: unknown): string {
+  // Preserve the existing coercion of repeated and nested query parameters.
+  // oxlint-disable-next-line typescript/no-base-to-string
+  return String(value ?? "");
+}
+
+/** Preserve legacy coercion of repeated/nested query values and unknown statuses. */
+export const listRidesQuerySchema = z.object({
+  status: z.unknown().optional().transform(legacyQueryText),
+  q: z
+    .unknown()
+    .optional()
+    .transform((value) => legacyQueryText(value).trim().toLowerCase()),
+});
+export type ListRidesQuery = z.output<typeof listRidesQuerySchema>;
+
 const bookingFields = {
   client_id: z.uuid(),
   pickup_destination_id: z.uuid(),

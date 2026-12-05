@@ -61,6 +61,10 @@ function createHarness(overrides: Partial<RideRequestState> = {}) {
     } as unknown as ReturnType<TransactionalDatabase["transaction"]>),
   };
   const ridesRepository = {
+    findTimeoutCandidatesForOrganization:
+      vi.fn<IRideRequestsRepository["findTimeoutCandidatesForOrganization"]>(),
+    saveTimeoutsForOrganization:
+      vi.fn<IRideRequestsRepository["saveTimeoutsForOrganization"]>(),
     findForAcceptance: vi
       .fn<IRideRequestsRepository["findForAcceptance"]>()
       .mockResolvedValue(ride),
@@ -126,6 +130,7 @@ function createHarness(overrides: Partial<RideRequestState> = {}) {
     vehicle: { make: "Test", model: "Van", plate: "TEST123", seats: 3 },
   };
   const rideQueries = {
+    listForOrganization: vi.fn<IRideQueries["listForOrganization"]>(),
     getDetails: vi.fn<IRideQueries["getDetails"]>().mockResolvedValue(details),
     getNotificationContext: vi
       .fn<IRideQueries["getNotificationContext"]>()
@@ -172,7 +177,11 @@ describe("RideRequestsService.acceptRide", () => {
     expect(
       await h.service.acceptRide({
         rideId,
-        actor: { id: "staff-1", kind: "staff" },
+        actor: {
+          id: "staff-1",
+          kind: "staff",
+          organizationId: "organization-1",
+        },
       })
     ).toEqual({ kind: "forbidden" });
     expect(h.database.transaction).not.toHaveBeenCalled();

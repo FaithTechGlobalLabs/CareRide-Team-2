@@ -5,6 +5,9 @@ import type {
   ITokenVerifier,
 } from "../../application/ports/tokenVerifier.js";
 
+const UUID_FORMAT =
+  /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
+
 export class JwtTokenVerifier implements ITokenVerifier {
   constructor(private readonly secret: string) {}
 
@@ -18,7 +21,19 @@ export class JwtTokenVerifier implements ITokenVerifier {
         (claims.kind !== "staff" && claims.kind !== "driver")
       )
         return null;
-      return { id: claims.sub, kind: claims.kind };
+      if (claims.kind === "staff") {
+        if (
+          typeof claims.organizationId !== "string" ||
+          !UUID_FORMAT.test(claims.organizationId)
+        )
+          return null;
+        return {
+          id: claims.sub,
+          kind: "staff",
+          organizationId: claims.organizationId,
+        };
+      }
+      return { id: claims.sub, kind: "driver" };
     } catch {
       return null;
     }

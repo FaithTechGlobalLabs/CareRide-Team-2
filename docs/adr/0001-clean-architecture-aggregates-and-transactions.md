@@ -166,6 +166,14 @@ calls and affected application-port types, as well as persistence adapters.
 Moving the database schema type can also affect the shared alias. Most business
 decisions and use-case sequencing can remain. Domain code stays independent.
 
+Whenever an application service or use case opens a transaction, add a brief inline
+comment at that call explaining the workflow being coordinated and the atomicity
+or lock lifetime it protects. Explain that explicit transaction wrapping keeps
+coordination visible in the application layer, and that replacing Kysely changes
+the wrapper, transaction-aware ports, and adapters while preserving most use-case
+logic. Link to this subsection. The shared port's comment alone does not explain
+why a particular workflow needs its transaction.
+
 ## 2. Choose aggregate roots by the rules they protect
 
 An aggregate root is the entry point for changing a group of domain state whose
@@ -230,8 +238,9 @@ and available rides. Use explicit methods for these information needs, such as
 `getDetails`, `listForOrganization`, `listForDriver`, and
 `listAvailableForDriver`. The composition root can inject the same adapter instance
 into individual read use cases and commands that fetch details after a write.
-Only `getDetails` and notification-context retrieval exist on this port today;
-the list methods describe the migration direction.
+`getDetails`, notification-context retrieval, and `listForOrganization` are
+implemented. Assigned-driver and available-rides list methods remain migration
+direction.
 
 The application port owns the query inputs and read-model contracts; infrastructure
 owns SQL, joins, filtering, and row mapping. Read use cases own actor authorization

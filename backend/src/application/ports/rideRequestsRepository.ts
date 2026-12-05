@@ -2,6 +2,16 @@ import type { RideRequest } from "../../domain/rides/rideRequest.js";
 import type { DatabaseTransaction } from "./database.js";
 
 export interface IRideRequestsRepository {
+  findTimeoutCandidatesForOrganization(
+    organizationId: string,
+    transaction: DatabaseTransaction
+  ): Promise<{ cutoff: Date; rides: RideRequest[] }>;
+  saveTimeoutsForOrganization(
+    organizationId: string,
+    rides: readonly RideRequest[],
+    cutoff: Date,
+    transaction: DatabaseTransaction
+  ): Promise<void>;
   /** Load the ride with its active dispatch, protecting it until transaction end. */
   findForAcceptance(
     rideId: string,

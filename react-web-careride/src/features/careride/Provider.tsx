@@ -44,7 +44,7 @@ export function CareProvider({ children }: { children: ReactNode }) {
         : [
             "/clients",
             "/destinations",
-            "/rides",
+            "/v2/rides",
             "/notifications",
             "/admin/verifications",
             "/admin/demo-summary",

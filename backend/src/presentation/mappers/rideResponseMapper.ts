@@ -36,7 +36,7 @@ export function toRideResponse(ride: RideDetails): RideResponse {
     linked_ride_id: ride.linkedRideId,
     trip_leg: ride.tripLeg,
     client_name: `${ride.client.firstName} ${ride.client.lastName}`,
-    driver_name: ride.driver
+    driver_name: ride.driver?.firstName
       ? `${ride.driver.firstName} ${ride.driver.lastName}`
       : null,
     driver_phone: ride.driver?.phone ?? null,

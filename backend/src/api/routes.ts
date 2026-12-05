@@ -783,32 +783,6 @@ export function registerApi(
   );
 
   app.get(
-    "/rides",
-    requireAuth("staff"),
-    asyncRoute(async (req, res) => {
-      await markTimedOut();
-      const requestedStatus = queryText(req, "status");
-      const status =
-        requestedStatus === "accepted" ? "approved" : requestedStatus;
-      const q = queryText(req, "q").trim().toLowerCase();
-      const result = await pool.query<RideRow>(
-        `${rideListSql}
-         WHERE r.organization_id = $1
-           AND ($2 = '' OR r.status = $2)
-           AND (
-             $3 = ''
-             OR lower(c.first_name || ' ' || c.last_name || ' ' || r.pickup_address || ' ' || r.destination_address) LIKE '%' || $3 || '%'
-           )
-         ORDER BY r.requested_pickup_at`,
-        [req.auth?.organizationId, status, q]
-      );
-      res.json({
-        rides: result.rows.map((row) => shapeRide(row)),
-      });
-    })
-  );
-
-  app.get(
     "/rides/:id",
     requireAuth(),
     asyncRoute(async (req, res) => {

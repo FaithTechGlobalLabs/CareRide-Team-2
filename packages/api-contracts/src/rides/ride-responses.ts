@@ -85,6 +85,14 @@ export const acceptRideErrorResponseSchema = z.object({
 });
 
 export type RideResponse = z.infer<typeof rideResponseSchema>;
+export const listRidesResponseSchema = z.object({
+  rides: z.array(rideResponseSchema),
+});
+export const listRidesErrorResponseSchema = z.object({ message: z.string() });
+export type ListRidesResponse = z.infer<typeof listRidesResponseSchema>;
+export type ListRidesErrorResponse = z.infer<
+  typeof listRidesErrorResponseSchema
+>;
 export type CreateRideResponse = z.infer<typeof createRideResponseSchema>;
 export type CreateRideErrorResponse = z.infer<
   typeof createRideErrorResponseSchema

@@ -1,18 +1,34 @@
 import { Router } from "express";
 
 import type { RidesController } from "../controllers/ridesController.js";
+import type { AuthenticatedHandler } from "../middleware/authenticate.js";
 
-export function createRideRoutes(ridesController: RidesController): Router {
+export function createRideRoutes(
+  ridesController: RidesController,
+  authenticationMiddleware: AuthenticatedHandler
+): Router {
   const router = Router();
-  // Express 5 forwards rejected async handlers to its error middleware.
-  // oxlint-disable-next-line oxc/no-async-endpoint-handlers
-  router.post("/v2/rides/:id/accept", async (req, res) => {
+  // Both URLs share authorization, expiry coordination, retrieval, and mapping.
+  const listRides: AuthenticatedHandler = async (req, res) => {
+    const response = await ridesController.listRides({
+      actor: res.locals.actor,
+      query: req.query,
+    });
+    res.status(response.status).json(response.body);
+  };
+  const acceptRide: AuthenticatedHandler = async (req, res) => {
     const response = await ridesController.acceptRide({
-      authorization: req.header("authorization"),
+      actor: res.locals.actor,
       params: req.params,
       body: req.body,
     });
     res.status(response.status).json(response.body);
-  });
+  };
+  // Authenticate only matching routes; unmatched requests continue to the legacy API.
+  // Express 5 forwards rejected async handlers to its error middleware.
+  // oxlint-disable-next-line oxc/no-async-endpoint-handlers
+  router.get(["/rides", "/v2/rides"], authenticationMiddleware, listRides);
+  // oxlint-disable-next-line oxc/no-async-endpoint-handlers
+  router.post("/v2/rides/:id/accept", authenticationMiddleware, acceptRide);
   return router;
 }

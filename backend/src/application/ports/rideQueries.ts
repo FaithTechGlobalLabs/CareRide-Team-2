@@ -57,6 +57,7 @@ export interface RideNotificationContext {
 }
 
 export interface IRideQueries {
+  listForDriver(driverId: string): Promise<RideDetails[]>;
   listForOrganization(input: OrganizationRideFilters): Promise<RideDetails[]>;
   getDetails(rideId: string): Promise<RideDetails | null>;
   getNotificationContext(

@@ -105,6 +105,14 @@ function mapRideDetails(row: RideDetailsRow): RideDetails {
 export class RideQueries implements IRideQueries {
   constructor(private readonly databaseClient: DatabaseClient) {}
 
+  async listForDriver(driverId: string): Promise<RideDetails[]> {
+    const rows = await rideDetailsQuery(this.databaseClient)
+      .where("r.driver_id", "=", driverId)
+      .orderBy("r.requested_pickup_at")
+      .execute();
+    return rows.map(mapRideDetails);
+  }
+
   async getDetails(rideId: string): Promise<RideDetails | null> {
     const row = await rideDetailsQuery(this.databaseClient)
       .where("r.id", "=", rideId)

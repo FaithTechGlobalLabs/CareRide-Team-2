@@ -1012,20 +1012,6 @@ export function registerApi(
     })
   );
 
-  app.get(
-    "/drivers/me/rides",
-    requireAuth("driver"),
-    asyncRoute(async (req, res) => {
-      const result = await pool.query<RideRow>(
-        `${rideListSql} WHERE r.driver_id = $1 ORDER BY r.requested_pickup_at`,
-        [req.auth?.sub]
-      );
-      res.json({
-        rides: result.rows.map((row) => shapeRide(row)),
-      });
-    })
-  );
-
   app.post(
     "/rides/:id/accept",
     requireAuth("driver"),

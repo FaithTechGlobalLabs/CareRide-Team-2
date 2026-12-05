@@ -12,6 +12,10 @@ import {
   type IRideRequestsService,
 } from "../application/services/rideRequests/rideRequestsService.js";
 import {
+  ListDriverRidesUseCase,
+  type IListDriverRidesUseCase,
+} from "../application/useCases/rides/listDriverRidesUseCase.js";
+import {
   ListOrganizationRidesUseCase,
   type IListOrganizationRidesUseCase,
 } from "../application/useCases/rides/listOrganizationRidesUseCase.js";
@@ -37,12 +41,14 @@ export class Container {
   private readonly rideAcceptancePolicy?: RideAcceptancePolicy;
   private readonly tokenVerifier: ITokenVerifier;
   private readonly authenticationMiddleware: AuthenticatedHandler;
+  private readonly listDriverRidesUseCase: IListDriverRidesUseCase;
   private readonly listOrganizationRidesUseCase: IListOrganizationRidesUseCase;
 
   constructor({
     ridesController,
     rideRequestsService,
     listOrganizationRidesUseCase,
+    listDriverRidesUseCase,
     databaseClient = defaultDatabaseClient,
     rideRequestsRepository,
     driverEligibilityQuery,
@@ -54,6 +60,7 @@ export class Container {
   }: {
     ridesController?: RidesController;
     rideRequestsService?: IRideRequestsService;
+    listDriverRidesUseCase?: IListDriverRidesUseCase;
     listOrganizationRidesUseCase?: IListOrganizationRidesUseCase;
     databaseClient?: DatabaseClient;
     rideRequestsRepository?: IRideRequestsRepository;
@@ -99,11 +106,14 @@ export class Container {
         this.rideRequestsRepository,
         this.rideQueries
       );
+    this.listDriverRidesUseCase =
+      listDriverRidesUseCase ?? new ListDriverRidesUseCase(this.rideQueries);
     this.ridesController =
       ridesController ??
       new RidesController(
         this.rideRequestsService,
-        this.listOrganizationRidesUseCase
+        this.listOrganizationRidesUseCase,
+        this.listDriverRidesUseCase
       );
   }
 

@@ -16,6 +16,7 @@ import type {
   ITokenVerifier,
 } from "../../application/ports/tokenVerifier.js";
 import type { IRideRequestsService } from "../../application/services/rideRequests/rideRequestsService.js";
+import type { IListDriverRidesUseCase } from "../../application/useCases/rides/listDriverRidesUseCase.js";
 import type { IListOrganizationRidesUseCase } from "../../application/useCases/rides/listOrganizationRidesUseCase.js";
 
 import { createHttpApp } from "../../create-http-app.js";
@@ -29,6 +30,7 @@ const staff: AuthenticatedActor = {
 const driver: AuthenticatedActor = { id: "driver", kind: "driver" };
 const verify = vi.fn<ITokenVerifier["verify"]>();
 const execute = vi.fn<IListOrganizationRidesUseCase["execute"]>();
+const listDriverRides = vi.fn<IListDriverRidesUseCase["execute"]>();
 const acceptRide = vi.fn<IRideRequestsService["acceptRide"]>();
 let server: Server | undefined;
 let origin: string;
@@ -38,6 +40,7 @@ beforeAll(async () => {
     new Container({
       tokenVerifier: { verify },
       listOrganizationRidesUseCase: { execute },
+      listDriverRidesUseCase: { execute: listDriverRides },
       rideRequestsService: { acceptRide },
     })
   );
@@ -60,6 +63,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   verify.mockResolvedValue(staff);
   execute.mockResolvedValue({ kind: "listed", rides: [], expiryFailed: false });
+  listDriverRides.mockResolvedValue({ kind: "listed", rides: [] });
   acceptRide.mockResolvedValue({ kind: "accepted", ride: null });
 });
 
@@ -76,10 +80,12 @@ afterAll(async () => {
 
 function expectNoApplicationCalls() {
   expect(execute).not.toHaveBeenCalled();
+  expect(listDriverRides).not.toHaveBeenCalled();
   expect(acceptRide).not.toHaveBeenCalled();
 }
 
 describe.each([
+  { method: "GET", path: "/drivers/me/rides", actor: driver },
   { method: "GET", path: "/rides", actor: staff },
   { method: "GET", path: "/v2/rides", actor: staff },
   { method: "POST", path: "/v2/rides/ride-id/accept", actor: driver },
@@ -117,7 +123,12 @@ describe.each([
     const response = await call("Bearer valid");
     expect(response.status).toBe(200);
     expect(verify).toHaveBeenCalledExactlyOnceWith("valid");
-    if (method === "GET") {
+    if (path === "/drivers/me/rides") {
+      expect(await response.json()).toEqual({ rides: [] });
+      expect(listDriverRides).toHaveBeenCalledExactlyOnceWith({ actor });
+      expect(execute).not.toHaveBeenCalled();
+      expect(acceptRide).not.toHaveBeenCalled();
+    } else if (method === "GET") {
       expect(await response.json()).toEqual({ rides: [] });
       expect(execute).toHaveBeenCalledExactlyOnceWith({
         actor,
@@ -136,16 +147,22 @@ describe.each([
   });
 
   test("lets the application decide authorization and maps forbidden to 403", async () => {
-    const otherActor = method === "GET" ? driver : staff;
+    const otherActor = actor.kind === "staff" ? driver : staff;
     verify.mockResolvedValue(otherActor);
     execute.mockResolvedValue({ kind: "forbidden" });
+    listDriverRides.mockResolvedValue({ kind: "forbidden" });
     acceptRide.mockResolvedValue({ kind: "forbidden" });
     const response = await call("Bearer valid");
     expect(response.status).toBe(403);
     expect(await response.json()).toEqual({
       message: "This account cannot open that page.",
     });
-    const operation = method === "GET" ? execute : acceptRide;
+    const operation =
+      path === "/drivers/me/rides"
+        ? listDriverRides
+        : method === "GET"
+          ? execute
+          : acceptRide;
     expect(operation).toHaveBeenCalledOnce();
     expect(operation).toHaveBeenCalledWith(
       expect.objectContaining({ actor: otherActor })
@@ -173,5 +190,6 @@ test("unmatched routes remain accessible without authentication", async () => {
   expect(await response.json()).toEqual({ ok: true });
   expect(verify).not.toHaveBeenCalled();
   expect(execute).not.toHaveBeenCalled();
+  expect(listDriverRides).not.toHaveBeenCalled();
   expect(acceptRide).not.toHaveBeenCalled();
 });

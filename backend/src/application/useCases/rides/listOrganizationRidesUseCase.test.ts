@@ -52,6 +52,7 @@ function createTestContext() {
     saveAcceptance: vi.fn(),
   };
   const rideQueries = {
+    listForDriver: vi.fn<IRideQueries["listForDriver"]>(),
     listForOrganization: vi
       .fn<IRideQueries["listForOrganization"]>()
       .mockImplementation(async () => {

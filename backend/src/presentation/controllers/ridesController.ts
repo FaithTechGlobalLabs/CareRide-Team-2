@@ -23,6 +23,7 @@ import {
 
 import type { AuthenticatedActor } from "../../application/ports/tokenVerifier.js";
 import type { IRideRequestsService } from "../../application/services/rideRequests/rideRequestsService.js";
+import type { IListDriverRidesUseCase } from "../../application/useCases/rides/listDriverRidesUseCase.js";
 import type { IListOrganizationRidesUseCase } from "../../application/useCases/rides/listOrganizationRidesUseCase.js";
 
 import { toRideResponse } from "../mappers/rideResponseMapper.js";
@@ -48,8 +49,34 @@ export type ListRidesHttpResponse =
 export class RidesController {
   constructor(
     private readonly rideRequestsService: IRideRequestsService,
-    private readonly listOrganizationRidesUseCase: IListOrganizationRidesUseCase
+    private readonly listOrganizationRidesUseCase: IListOrganizationRidesUseCase,
+    private readonly listDriverRidesUseCase: IListDriverRidesUseCase
   ) {}
+
+  async listDriverRides(request: {
+    actor: AuthenticatedActor;
+  }): Promise<ListRidesHttpResponse> {
+    try {
+      const result = await this.listDriverRidesUseCase.execute({
+        actor: request.actor,
+      });
+      if (result.kind === "forbidden") {
+        return {
+          status: 403,
+          body: { message: "This account cannot open that page." },
+        };
+      }
+      return { status: 200, body: { rides: result.rides.map(toRideResponse) } };
+    } catch (error) {
+      console.error("List driver rides failed", {
+        name: error instanceof Error ? error.name : "Error",
+      });
+      return {
+        status: 500,
+        body: { message: "Something went wrong. Please try again." },
+      };
+    }
+  }
 
   async listRides(
     request: ListRidesHttpRequest

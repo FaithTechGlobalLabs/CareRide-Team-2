@@ -130,6 +130,7 @@ function createHarness(overrides: Partial<RideRequestState> = {}) {
     vehicle: { make: "Test", model: "Van", plate: "TEST123", seats: 3 },
   };
   const rideQueries = {
+    listForDriver: vi.fn<IRideQueries["listForDriver"]>(),
     listForOrganization: vi.fn<IRideQueries["listForOrganization"]>(),
     getDetails: vi.fn<IRideQueries["getDetails"]>().mockResolvedValue(details),
     getNotificationContext: vi

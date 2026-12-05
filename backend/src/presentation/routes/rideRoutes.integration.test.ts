@@ -592,3 +592,91 @@ describe("newly mounted V2 acceptance", () => {
     ).toHaveLength(1);
   });
 });
+
+describe("mounted assigned-driver ride listing", () => {
+  test("returns only the authenticated driver's rides across organizations, ordered and mapped", async () => {
+    const later = await fixture.createRide({
+      status: "approved",
+      driverId: fixture.driverId,
+    });
+    const earlier = await other.createRide({
+      status: "approved",
+      driverId: fixture.driverId,
+      pickup: new Date("2034-01-16T10:00:00Z"),
+    });
+    await other.createRide({ status: "approved", driverId: other.driverId });
+    const overdue = await fixture.createRide({
+      pickup: new Date("2000-01-01"),
+    });
+    const response = await call(
+      "/drivers/me/rides?driverId=" +
+        other.driverId +
+        "&status=requested&q=missing",
+      token("driver")
+    );
+    expect(response.status).toBe(200);
+    const rides = listRidesResponseSchema.parse(await response.json()).rides;
+    expect(rides.map((ride) => ride.id)).toEqual([earlier, later]);
+    expect(rides[0]).toMatchObject({
+      organization_id: other.organizationId,
+      driver_id: fixture.driverId,
+      status: "accepted",
+      client_name: "Jamie Rider",
+      driver_name: "Alex Driver",
+      driver_phone: "555-0100",
+      vehicle: { make: "Test", model: "Car", plate: "TEST", seats: 4 },
+      requested_pickup_at: "2034-01-16T10:00:00.000Z",
+    });
+    expect(
+      await testDatabase.database
+        .selectFrom("ride_requests")
+        .select("status")
+        .where("id", "=", overdue)
+        .executeTakeFirstOrThrow()
+    ).toEqual({ status: "requested" });
+  });
+
+  test("includes historical statuses and supports missing vehicles", async () => {
+    const rideId = await fixture.createRide({
+      status: "approved",
+      driverId: fixture.driverId,
+    });
+    await testDatabase.database
+      .updateTable("ride_requests")
+      .set({ status: "completed" })
+      .where("id", "=", rideId)
+      .execute();
+    const noVehicleRide = await fixture.createRide({
+      status: "approved",
+      driverId: other.driverId,
+    });
+    await testDatabase.database
+      .deleteFrom("vehicles")
+      .where("driver_id", "=", other.driverId)
+      .execute();
+    const response = await call("/drivers/me/rides", token("driver"));
+    expect(response.status).toBe(200);
+    expect(
+      listRidesResponseSchema.parse(await response.json()).rides
+    ).toMatchObject([{ id: rideId, status: "completed" }]);
+    const otherResponse = await call(
+      "/drivers/me/rides",
+      token("driver", other.organizationId, other.driverId)
+    );
+    expect(otherResponse.status).toBe(200);
+    expect(
+      listRidesResponseSchema.parse(await otherResponse.json()).rides
+    ).toMatchObject([{ id: noVehicleRide, vehicle: null }]);
+  });
+
+  test("returns an empty list and rejects staff", async () => {
+    const response = await call("/drivers/me/rides", token("driver"));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ rides: [] });
+    const forbidden = await call("/drivers/me/rides");
+    expect(forbidden.status).toBe(403);
+    expect(await forbidden.json()).toEqual({
+      message: "This account cannot open that page.",
+    });
+  });
+});

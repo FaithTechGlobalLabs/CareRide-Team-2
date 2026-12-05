@@ -40,6 +40,7 @@ void test("SQL acceptance remains visible after reload to its driver and staff, 
     sql = sql
       .replaceAll('"', "")
       .replaceAll("ride_requests as r", "ride_requests r");
+    if (sql === "select pg_backend_pid() as pid") return { rows: [{ pid: 1 }] };
     if (sql.startsWith("select now()"))
       return { rows: [{ cutoff: new Date() }] };
     if (sql.includes("for update")) return { rows: [] };
@@ -63,8 +64,11 @@ void test("SQL acceptance remains visible after reload to its driver and staff, 
     if (sql.includes("UPDATE ride_requests") || sql.includes("INSERT INTO"))
       return { rows: [] };
     if (/from ride_requests r/i.test(sql)) {
-      if (sql.includes("WHERE r.driver_id = $1"))
-        return { rows: ride.driver_id === values[0] ? [{ ...ride }] : [] };
+      const driverParameter = /where r.driver_id = \$(\d+)/i.exec(sql);
+      if (driverParameter) {
+        const index = Number(driverParameter[1]) - 1;
+        return { rows: ride.driver_id === values[index] ? [{ ...ride }] : [] };
+      }
       const organizationParameter = /where r.organization_id = \$(\d+)/i.exec(
         sql
       );

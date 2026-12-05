@@ -136,7 +136,6 @@ void test("SQL acceptance remains visible after reload to its driver and staff, 
       (await call("/drivers/me/rides", "GET", "driver", "other-driver")).rides,
       []
     );
-    assert.equal((await call("/rides/ride")).ride.status, "accepted");
     assert.equal(
       (await call("/rides", "GET", "staff")).rides[0].status,
       "accepted"

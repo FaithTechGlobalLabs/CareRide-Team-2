@@ -782,30 +782,6 @@ export function registerApi(
     })
   );
 
-  app.get(
-    "/rides/:id",
-    requireAuth(),
-    asyncRoute(async (req, res) => {
-      await markTimedOut();
-      const ride = await presentRide(pool, param(req, "id"));
-      if (!ride) {
-        res.status(404).json({ message: "Ride not found." });
-        return;
-      }
-      const auth = req.auth;
-      const allowed =
-        (auth?.kind === "staff" &&
-          auth.organizationId === ride.organization_id) ||
-        (auth?.kind === "driver" && ride.driver_id === auth.sub) ||
-        (auth?.kind === "driver" && ride.status === "requested");
-      if (!allowed) {
-        res.status(403).json({ message: "You cannot view this ride." });
-        return;
-      }
-      res.json({ ride });
-    })
-  );
-
   app.post(
     "/rides",
     requireAuth("staff"),
